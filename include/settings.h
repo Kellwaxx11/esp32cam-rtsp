@@ -5,18 +5,14 @@
 
 #define WIFI_SSID "ESP32CAM-RTSP"
 #define WIFI_PASSWORD nullptr
-#define CONFIG_VERSION "1.7"
+#define CONFIG_VERSION "1.6"
 
 #define OTA_PASSWORD "ESP32CAM-RTSP"
 
-// Time servers
-#define NTP_SERVER_1 "nl.pool.ntp.org"
-#define NTP_SERVER_2 "europe.pool.ntp.org"
-#define NTP_SERVER_3 "time.nist.gov"
-#define NTP_SERVERS NTP_SERVER_1, NTP_SERVER_2, NTP_SERVER_3
+#define RTSP_PORT 554
 
 #define DEFAULT_FRAME_DURATION 200
-#define DEFAULT_FRAME_SIZE "QVGA (320x240)"
+#define DEFAULT_FRAME_SIZE "VGA (640x480)"
 #define DEFAULT_JPEG_QUALITY (psramFound() ? 12 : 14)
 
 #define DEFAULT_BRIGHTNESS 0
@@ -44,4 +40,15 @@
 
 #define DEFAULT_LED_INTENSITY 0
 
-#define DEFAULT_WWW_REALM "ESP32CAM-RTSP"
+#define DEFAULT_ENABLE_PSRAM true
+#define DEFAULT_BUFFERS 2
+#define DEFAULT_CAMERA_CONFIG "esp32cam_ai_thinker"
+
+// LED GPIO pins (defaults for AI Thinker)
+#ifndef LED_FLASH
+#define LED_FLASH FLASH_LED_GPIO
+#endif
+
+#ifndef LED_BUILTIN
+#define LED_BUILTIN USER_LED_GPIO
+#endif
