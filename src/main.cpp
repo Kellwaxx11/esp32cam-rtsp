@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <ArduinoOTA.h>
 #include <esp_wifi.h>
 #include <soc/rtc_cntl_reg.h>
 #include <driver/i2c.h>
@@ -61,6 +62,7 @@ IotWebConf iotWebConf(thingName.c_str(), &dnsServer, &web_server, WIFI_PASSWORD,
 
 // Camera initialization result
 esp_err_t camera_init_result;
+bool ota_started = false;
 
 void handle_root()
 {
@@ -152,27 +154,35 @@ void handle_root()
 }
 
 #ifdef FLASH_LED_GPIO
+// Keep flash PWM off the LEDC channel/timer used by the camera XCLK.
+#ifndef FLASH_LED_LEDC_CHANNEL
+#define FLASH_LED_LEDC_CHANNEL LEDC_CHANNEL_7
+#endif
+static int current_flash_value = 0;
+
 void handle_flash()
 {
   log_v("handle_flash");
-  static int current_flash_value = 0; // Track current flash state
-  
-  if (web_server.hasArg("v")) {
+  if (web_server.hasArg("v"))
+  {
     // If v parameter is provided, set specific brightness
     auto v = web_server.arg("v").toInt();
     // Constrain to valid range
     v = constrain(v, 0, 255);
-    analogWrite(FLASH_LED_GPIO, v);
+    ledcWrite(FLASH_LED_LEDC_CHANNEL, v);
     current_flash_value = v;
     log_v("Flash set to: %d", v);
   } else {
     // If no v parameter, toggle between off and full brightness
-    if (current_flash_value == 0) {
-      analogWrite(FLASH_LED_GPIO, 255);
+    if (current_flash_value == 0)
+    {
+      ledcWrite(FLASH_LED_LEDC_CHANNEL, 255);
       current_flash_value = 255;
       log_v("Flash turned ON (255)");
-    } else {
-      analogWrite(FLASH_LED_GPIO, 0);
+    }
+    else
+    {
+      ledcWrite(FLASH_LED_LEDC_CHANNEL, 0);
       current_flash_value = 0;
       log_v("Flash turned OFF (0)");
     }
@@ -354,6 +364,21 @@ void start_rtsp_server()
 void on_connected()
 {
   log_v("on_connected");
+  if (!ota_started)
+  {
+    ArduinoOTA.setHostname(thingName.c_str());
+    ArduinoOTA.setPassword(OTA_PASSWORD);
+    ArduinoOTA.onStart([]()
+                       { log_i("OTA update started"); });
+    ArduinoOTA.onEnd([]()
+                     { log_i("OTA update finished; rebooting"); });
+    ArduinoOTA.onError([](ota_error_t error)
+                       { log_e("OTA update failed with error %u", (unsigned)error); });
+    ArduinoOTA.begin();
+    ota_started = true;
+    log_i("OTA ready at %s.local (password configured)", thingName.c_str());
+  }
+
   // Start the RTSP Server if initialized
   if (camera_init_result == ESP_OK)
     start_rtsp_server();
@@ -386,10 +411,10 @@ void setup()
 
 #ifdef FLASH_LED_GPIO
   pinMode(FLASH_LED_GPIO, OUTPUT);
-  // Set resolution to 8 bits
-  analogWriteResolution(8);
-  // Turn flash led off
-  analogWrite(FLASH_LED_GPIO, 0);
+  // LEDC channel 7 uses timer 3, separate from the camera XCLK channel 0/timer 0.
+  ledcSetup(FLASH_LED_LEDC_CHANNEL, 5000, 8);
+  ledcAttachPin(FLASH_LED_GPIO, FLASH_LED_LEDC_CHANNEL);
+  ledcWrite(FLASH_LED_LEDC_CHANNEL, 0);
 #endif
 
 #ifdef ARDUINO_USB_CDC_ON_BOOT
@@ -478,6 +503,9 @@ void setup()
 void loop()
 {
   iotWebConf.doLoop();
+
+  if (ota_started)
+    ArduinoOTA.handle();
 
   if (camera_server)
     camera_server->doLoop();
